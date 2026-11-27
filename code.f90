@@ -24,10 +24,10 @@
   REAL(KIND=8) :: Bepi_phi, Bepi_r, PSP_phi, PSP_r, SolO_phi, SolO_r
   
   ! species = a way to switch between electrons (species = 1) and protons (species = 2)  
-  species = 1
+  species = 2
   
   ! energy = energy of the mono-energetic SEP distribution in MeV
-  energy = 0.085 ! in MeV
+  energy = 10. ! in MeV
  !---------------------------------------------------
  ! Azimuthal coordinate system: We use an azimuthal coordinate system where the domain \phi \in [-Pi, Pi],
  ! similar to the Heliographic Inertial Coordinate System (HGI), Earth is fixed at Earth_phi = 0. Towards the
@@ -186,7 +186,7 @@ WRITE(*,*) '---------------------------------------------------'
    DO j = 1, M
  
   f_old(1,j,k) = exp(-(PHI(j) - phi_source)*(PHI(j) - phi_source)/2./injection_broadness/injection_broadness) &
-  /time*exp(-acceleration_time/time - time/escape_time)*Delta_t*1000000. + 0.0001
+  /time*exp(-acceleration_time/time - time/escape_time)*Delta_t*100000000. + 0.0001
   f_new(1,j,k) = f_old(1,j,k)  
   
  END DO
@@ -206,7 +206,8 @@ DO k = 1, NK
   DO i = 1, N
   
     f_old(i,j,k) = f_old(i,j,k)*R(i)*R(i)
-  
+    f_new(i,j,k) = f_new(i,j,k)*R(i)*R(i)
+
   END DO
   
       DO i = 2, N - 1
@@ -283,6 +284,7 @@ IF(left_lim*right_lim.LT.0.) limiter = 0. !limiter not applied near extrema wher
     DO j = 1, M
     
       f_old(i,j,k) = f_new(i,j,k)/R(i)/R(i)
+      f_new(i,j,k) = f_new(i,j,k)/R(i)/R(i)
     
     END DO
     
@@ -540,38 +542,38 @@ END DO
 !---------------------------------------------------
 ! Mu diffusion
 
-!$omp parallel do private(j,k)
-DO i = 2, N
+!$omp parallel do private(i,k)
+DO j = 1, M
 
-  DO j = 1, M
-  
-    DO k = 2, NK - 1
-    
+  DO k = 2, NK - 1
+
+    DO i = 2, N
+
       f_new(i,j,k) = f_old(i,j,k) + E(i,k)*Delta_t/2./Delta_mu*(f_old(i,j,k+1) - f_old(i,j,k-1)) & 
       + F(i,k)*Delta_t/Delta_mu/Delta_mu*(f_old(i,j,k+1)- 2.*f_old(i,j,k) + f_old(i,j,k-1))
     
     END DO
 
+  END DO
+
 !At the boundaries
 
-  f_new(i,j,1) = f_old(i,j,1) - Delta_t/Delta_mu*(-(F(i,1)+F(i,2))/2.*(f_old(i,j,2) - f_old(i,j,1))/Delta_mu)
-  f_new(i,j,NK) = f_old(i,j,NK) + Delta_t/Delta_mu*(-(F(i,NK)+F(i,NK-1))/2.*(f_old(i,j,NK) - f_old(i,j,NK-1))/Delta_mu)
+  DO i = 2, N
+
+    f_new(i,j,1) = f_old(i,j,1) - Delta_t/Delta_mu*(-(F(i,1)+F(i,2))/2.*(f_old(i,j,2) - f_old(i,j,1))/Delta_mu)
+    f_new(i,j,NK) = f_old(i,j,NK) + Delta_t/Delta_mu*(-(F(i,NK)+F(i,NK-1))/2.*(f_old(i,j,NK) - f_old(i,j,NK-1))/Delta_mu)
     
    END DO
    
-  END DO
 
-!Update f_new
-DO k = 1, NK
+  DO k = 1, NK
 
-  DO i = 2, N
-  
-    DO j = 1, M
-    
+    DO i = 2, N
+
       f_old(i,j,k) = f_new(i,j,k)
-    
+
     END DO
-    
+
   END DO
 
 END DO
@@ -651,8 +653,8 @@ IF (time_printer.GE.minute) THEN
  !-------------------------------------------------------------------------------------
  !Earth
  WRITE(*,*) 'Earth'
-  indeks_phi = (Earth_phi - phi(1) + delta_phi)/delta_phi + 1.
-  indeks_r = (Earth_r - R(1) + delta_r)/delta_r + 1.
+  indeks_phi = MODULO(NINT((Earth_phi - phi(1))/delta_phi), M) + 1
+  indeks_r = NINT((Earth_r - R(1) + delta_r)/delta_r)
   
   anis = 0.
   f_omni = 0.
@@ -675,8 +677,8 @@ IF (time_printer.GE.minute) THEN
 !-------------------------------------------------------------------------------------
  !Mars
   WRITE(*,*) 'Mars'
-  indeks_phi = (Mars_phi - phi(1) + delta_phi)/delta_phi + 1.
-  indeks_r = (Mars_r - R(1) + delta_r)/delta_r + 1.
+  indeks_phi = MODULO(NINT((Mars_phi - phi(1))/delta_phi), M) + 1
+  indeks_r = NINT((Mars_r - R(1) + delta_r)/delta_r)
   
   anis = 0.
   f_omni = 0.
@@ -699,8 +701,8 @@ IF (time_printer.GE.minute) THEN
 !-------------------------------------------------------------------------------------
 !STA
  WRITE(*,*) 'STA '
-  indeks_phi = (STA_phi - phi(1) + delta_phi)/delta_phi + 1.
-  indeks_r = (STA_r - R(1) + delta_r)/delta_r + 1.
+  indeks_phi = MODULO(NINT((STA_phi - phi(1))/delta_phi), M) + 1
+  indeks_r = NINT((STA_r - R(1) + delta_r)/delta_r)
   
   anis = 0.
   f_omni = 0.
@@ -723,8 +725,8 @@ IF (time_printer.GE.minute) THEN
 !-------------------------------------------------------------------------------------
 !STA
  WRITE(*,*) 'STB '
-  indeks_phi = (STB_phi - phi(1) + delta_phi)/delta_phi + 1.
-  indeks_r = (STB_r - R(1) + delta_r)/delta_r + 1.
+  indeks_phi = MODULO(NINT((STB_phi - phi(1))/delta_phi), M) + 1
+  indeks_r = NINT((STB_r - R(1) + delta_r)/delta_r)
   
   anis = 0.
   f_omni = 0.
@@ -747,8 +749,8 @@ IF (time_printer.GE.minute) THEN
 !-------------------------------------------------------------------------------------
 !Bepi
  WRITE(*,*) 'Bepi '
-  indeks_phi = (Bepi_phi - phi(1) + delta_phi)/delta_phi + 1.
-  indeks_r = (Bepi_r - R(1) + delta_r)/delta_r + 1.
+  indeks_phi = MODULO(NINT((Bepi_phi - phi(1))/delta_phi), M) + 1
+  indeks_r = NINT((Bepi_r - R(1) + delta_r)/delta_r)
   
   anis = 0.
   f_omni = 0.
@@ -771,8 +773,8 @@ IF (time_printer.GE.minute) THEN
 !-------------------------------------------------------------------------------------
 !PSP
  WRITE(*,*) 'PSP '
-  indeks_phi = (PSP_phi - phi(1) + delta_phi)/delta_phi + 1.
-  indeks_r = (PSP_r - R(1) + delta_r)/delta_r + 1.
+  indeks_phi = MODULO(NINT((PSP_phi - phi(1))/delta_phi), M) + 1
+  indeks_r = NINT((PSP_r - R(1) + delta_r)/delta_r)
   
   anis = 0.
   f_omni = 0.
@@ -795,8 +797,8 @@ IF (time_printer.GE.minute) THEN
 !-------------------------------------------------------------------------------------
 !SolO
  WRITE(*,*) 'SolO'
-  indeks_phi = (SolO_phi - phi(1) + delta_phi)/delta_phi + 1.
-  indeks_r = (SolO_r - R(1) + delta_r)/delta_r + 1.
+  indeks_phi = MODULO(NINT((SolO_phi - phi(1))/delta_phi), M) + 1
+  indeks_r = NINT((SolO_r - R(1) + delta_r)/delta_r)
   
   anis = 0.
   f_omni = 0.
@@ -819,8 +821,8 @@ IF (time_printer.GE.minute) THEN
 !-------------------------------------------------------------------------------------
 !Boundary
   WRITE(*,*) 'Boundary'
-  indeks_phi = (phi_source - phi(1) + delta_phi)/delta_phi + 1.
-  indeks_r = 1.
+  indeks_phi = MODULO(NINT((phi_source - phi(1))/delta_phi), M) + 1
+  indeks_r = NINT(1.)
   
   anis = 0.
   f_omni = 0.
@@ -845,7 +847,7 @@ END IF
 !========================================================
 ! Write peak intensity vs phi_grid
 
-  indeks_r = (1. - R(1) + delta_r)/delta_r + 1.
+  indeks_r = NINT((1. - R(1) + delta_r)/delta_r)
   
   i = indeks_r
   
@@ -1204,7 +1206,7 @@ DO i = 1, N
 
 END DO
 
-  i = (1. - R(1) + delta_r)/delta_r + 1.
+  i = NINT((1. - R(1) + delta_r)/delta_r)
 
 DO k = 1, NK
 

@@ -20,7 +20,11 @@ To compile the Fortran90 code, use either the Intel Fortran compiler with
 ```
 gfortran -fopenmp -O2 Version_1.f90
 ```
-and run the executable `OMP_NUM_THREADS=1 ./a.out`.
+and run the executable 
+
+```
+OMP_NUM_THREADS=1 ./a.out
+```
 
 ## Test 3 - SDE benchmark run
 

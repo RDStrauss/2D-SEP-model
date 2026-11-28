@@ -1,5 +1,5 @@
-! Compile flags: $ gfortran -fopenmp -O2 Version_1.f90
-! On most system need to increase stack size first, ulimit -s unlimited
+! Compile flags: $ gfortran -fopenmp -O2 code.f90
+! To run: OMP_NUM_THREADS=1 ./a.out
   program AaP
   
   
@@ -10,19 +10,24 @@
   INTEGER, PARAMETER :: N = 100, M = 100, NK = 49
   INTEGER :: i, j, k, indeks_r, indeks_phi, onset_time_flag(M), species
   
-  REAL(KIND=8), PARAMETER :: PI = 3.14159, time_max = 5.
+  REAL(KIND=8), PARAMETER :: PI = 3.14159, time_max = 5.0
   REAL(KIND=8), PARAMETER :: minute = 0.016666667
   REAL(KIND=8) :: delta_r, delta_phi, R(N), PHI(M), delta_t, time, left_lim, right_lim
-  REAL(KIND=8) :: f_old(N,M,NK), f_new(N,M,NK), CFL_coeff, limiter, f_holder(N,M,NK), K_rphi(N,NK), MU(NK)
+  REAL(KIND=8) :: CFL_coeff, limiter, f_holder(N,M,NK), K_rphi(N,NK), MU(NK)
   REAL(KIND=8) :: A(N,NK), B(N,NK), C(N,NK), D(N,NK), max_a, max_b, max_c, max_d, V_r(N,NK), V_phi(N,NK), left_deriv, right_deriv
   REAL(KIND=8) :: delta_mu, f_omni, F(N,NK), max_f, E(N,NK), G(N,NK), max_g, time_printer, anis
-  REAL(KIND=8) :: time_begin, time_end, energy
+  REAL(KIND=8) :: energy, wall_begin, wall_end, t_stage(10) = 0.d0, t0
   REAL(KIND=8) :: maximum_intensity(M), maximum_time(M), maximum_anisotropy(M), onset_time(M), background_intensity = 0.01
   REAL(KIND=8) :: acceleration_time = 1.0, escape_time = 2.0 
   REAL(KIND=8) :: injection_broadness = 25./180.*PI, phi_source = 90./180*PI
   REAL(KIND=8) :: Earth_phi, Earth_r, Mars_phi, Mars_r, STA_phi, STA_r, STB_phi, STB_r
   REAL(KIND=8) :: Bepi_phi, Bepi_r, PSP_phi, PSP_r, SolO_phi, SolO_r
+  REAL(KIND=8), ALLOCATABLE :: f_old(:,:,:), f_new(:,:,:)
   
+  ALLOCATE(f_old(N,M,NK), f_new(N,M,NK))
+
+  wall_begin = omp_get_wtime()
+
   ! species = a way to switch between electrons (species = 1) and protons (species = 2)  
   species = 2
   
@@ -78,10 +83,7 @@
  OPEN(806,file='SolO_omni_time.txt',status='unknown') 
  OPEN(807,file='STB_omni_time.txt',status='unknown') 
  !---------------------------------------------------
-  CALL CPU_TIME(time_begin)
- 
-    CALL omp_set_num_threads(4)
- 
+
  !Set up the grids
  R(1) = 0.05
  delta_r = (3. - R(1))/(REAL(N) - 1)
@@ -134,12 +136,13 @@
  
  END DO
  
- DO i = 1, N
+ !$omp parallel do private(i,j)
+ DO k = 1, NK
+
+   DO j = 1, M
+
+     DO i = 1, N
  
-  DO j = 1, M
-  
-    DO k = 1, NK
-    
       f_new(i,j,k) = 0.0001
       f_old(i,j,k) = 0.0001
    
@@ -179,6 +182,8 @@ WRITE(*,*) '---------------------------------------------------'
 
  DO WHILE (time.LT.time_max)
 
+  t0 = omp_get_wtime()
+
   time = time + delta_t
   
  !Time dependent boundary condition
@@ -193,7 +198,10 @@ WRITE(*,*) '---------------------------------------------------'
  
 END DO
 
+t_stage(9) = t_stage(9) + omp_get_wtime() - t0
 !---------------------------------------------------
+t0 = omp_get_wtime()
+
 ! Do the r integration - convection
 
     !$omp parallel do private(i,j,left_lim,right_lim,limiter)
@@ -292,7 +300,10 @@ IF(left_lim*right_lim.LT.0.) limiter = 0. !limiter not applied near extrema wher
   
 END DO
 
+t_stage(1) = t_stage(1) + omp_get_wtime() - t0
 !---------------------------------------------------
+t0 = omp_get_wtime()
+
 ! Do the r integration - diffusion
 
 !$omp parallel do private(i,j,left_deriv,right_deriv)
@@ -343,7 +354,11 @@ DO k = 1, NK
   END DO
  
  END DO
+
+ t_stage(2) = t_stage(2) + omp_get_wtime() - t0
  !---------------------------------------------------
+t0 = omp_get_wtime()
+
 ! Do the phi integration - convection
 
 !$omp parallel do private(i,j,left_lim,right_lim,limiter)
@@ -487,7 +502,11 @@ IF(left_lim*right_lim.LT.0.) limiter = 0. !limiter not applied near extrema wher
   END DO
 
 END DO
+
+t_stage(3) = t_stage(3) + omp_get_wtime() - t0
 !---------------------------------------------------
+t0 = omp_get_wtime()
+
 ! Do the phi integration - diffusion
 
 !$omp parallel do private(i,j,left_deriv,right_deriv)
@@ -539,7 +558,11 @@ DO k = 1, NK
   END DO
 
 END DO
+
+t_stage(4) = t_stage(4) + omp_get_wtime() - t0
 !---------------------------------------------------
+t0 = omp_get_wtime()
+
 ! Mu diffusion
 
 !$omp parallel do private(i,k)
@@ -577,7 +600,11 @@ DO j = 1, M
   END DO
 
 END DO
+
+t_stage(5) = t_stage(5) + omp_get_wtime() - t0
 !---------------------------------------------------
+t0 = omp_get_wtime()
+
 ! Mu convection
 
 !$omp parallel do private(j,k,left_lim,right_lim,limiter)
@@ -640,12 +667,15 @@ DO k = 1, NK
 
 END DO
 
-
+t_stage(6) = t_stage(6) + omp_get_wtime() - t0
+!---------------------------------------------------------------------------------------
 ! Write omni-directional intensity at r=?, phi=? vs time
 
 time_printer = time_printer + delta_t
 
 !---------------------------------------------------------------------------------------
+t0 = omp_get_wtime()
+
 IF (time_printer.GE.minute) THEN
 
   time_printer = time_printer - minute
@@ -844,8 +874,11 @@ IF (time_printer.GE.minute) THEN
 !-------------------------------------------------------------------------------------
 END IF
 
+t_stage(7) = t_stage(7) + omp_get_wtime() - t0
+
 !========================================================
 ! Write peak intensity vs phi_grid
+  t0 = omp_get_wtime()
 
   indeks_r = NINT((1. - R(1) + delta_r)/delta_r)
   
@@ -886,6 +919,8 @@ END IF
   END IF
   
   END DO ! for j
+
+  t_stage(8) = t_stage(8) + omp_get_wtime() - t0
 !---------------------------------------------------
  END DO ! While time loop
   
@@ -943,11 +978,11 @@ END IF
     
     END DO 
     
-      CALL CPU_TIME ( time_end )
-    
-   PRINT *, 'Time of operation was ', &
-time_end - time_begin, ' seconds'     
+    wall_end = omp_get_wtime()
 
+    PRINT *, 'Wall-clock time: ', wall_end - wall_begin, ' s with ', omp_get_max_threads(), ' threads'
+
+    WRITE(*,'(A,9F10.2)') 'Stage times (s): ', t_stage(1:9)
  
  CLOSE(100)
  CLOSE(200)

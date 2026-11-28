@@ -20,11 +20,7 @@ To compile the Fortran90 code, use either the Intel Fortran compiler with
 ```
 gfortran -fopenmp -O2 Version_1.f90
 ```
-and run the executable `./a.out`. In most cases the stack size should first be increased (or risk getting a segmentation fault),
-
-```
-ulimit -s unlimited
-```
+and run the executable `OMP_NUM_THREADS=1 ./a.out`.
 
 ## Test 3 - SDE benchmark run
 
@@ -43,6 +39,10 @@ We benchmark directly with the 3D SDE results of *Droge et al. [2016]* for a spe
 The folder contains a quick multi-spacecraft example, including plotting routines for time profiles and contour plots.
 
 ## Quick convergence study
+
+Still on the ToDO list, sadly....
+
+## Code scaling
 
 Still on the ToDO list, sadly....
 
